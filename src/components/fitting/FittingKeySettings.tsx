@@ -27,9 +27,43 @@ const PROVIDERS: Array<{
   },
 ];
 
+interface ModelReport {
+  total: number;
+  image: string[];
+  usable: string[];
+  missing: string[];
+}
+
 export function FittingKeySettings() {
   const [open, setOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [report, setReport] = useState<ModelReport>();
+  const [reportError, setReportError] = useState<string>();
   const { keys, setKeys, keysHydrated, hydrateKeys } = useFittingStore();
+
+  /** 모델 ID 는 계정마다 다르다. 추측 대신 이 키로 실제 쓸 수 있는 것을 물어본다. */
+  const checkModels = async () => {
+    setChecking(true);
+    setReport(undefined);
+    setReportError(undefined);
+    try {
+      const response = await fetch("/api/fitting/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: keys.provider,
+          apiKey: keys.provider === "openai" ? keys.openaiKey.trim() : keys.geminiKey.trim(),
+        }),
+      });
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.error ?? "모델 목록을 가져오지 못했습니다.");
+      setReport(json as ModelReport);
+    } catch (error) {
+      setReportError(error instanceof Error ? error.message : "모델 목록을 가져오지 못했습니다.");
+    } finally {
+      setChecking(false);
+    }
+  };
 
   // 저장된 키는 마운트 후에 읽는다. 첫 렌더에서 읽으면 서버 렌더 결과와
   // 라벨이 달라져 hydration mismatch 가 난다.
@@ -126,6 +160,55 @@ export function FittingKeySettings() {
                 )}
               </div>
             ))}
+
+            <div className="mt-4 border-t border-line pt-3">
+              <button
+                type="button"
+                disabled={checking}
+                onClick={() => void checkModels()}
+                className="w-full rounded-lg border border-line py-2 text-[11px] font-medium text-ink-soft hover:bg-linen disabled:opacity-40"
+              >
+                {checking ? "확인 중…" : "이 키로 쓸 수 있는 모델 확인"}
+              </button>
+
+              {report && (
+                <div className="mt-2 rounded-lg bg-linen px-3 py-2 text-[11px] leading-relaxed text-ink-soft">
+                  <p>
+                    모델 {report.total}개 사용 가능 · 앱이 쓰는 모델 중{" "}
+                    <strong className="font-semibold text-ink">{report.usable.length}개</strong> 사용
+                    가능
+                  </p>
+                  {report.usable.length > 0 && (
+                    <p className="mt-1 font-mono text-[10px] text-ink">{report.usable.join(", ")}</p>
+                  )}
+                  {report.missing.length > 0 && (
+                    <p className="mt-1 text-ink-faint">
+                      없음: <span className="font-mono text-[10px]">{report.missing.join(", ")}</span>
+                    </p>
+                  )}
+                  {report.image.length > 0 && (
+                    <details className="mt-1.5">
+                      <summary className="cursor-pointer text-ink-faint">
+                        이미지 모델 {report.image.length}개 보기
+                      </summary>
+                      <p className="mt-1 font-mono text-[10px] leading-relaxed text-ink-soft">
+                        {report.image.join(", ")}
+                      </p>
+                    </details>
+                  )}
+                  <p className="mt-1.5 text-ink-faint">
+                    쓰고 싶은 모델이 목록에만 있다면 <code>.env.local</code> 의{" "}
+                    <code>GEMINI_IMAGE_MODEL_PRO</code> 등에 그 ID 를 넣으세요.
+                  </p>
+                </div>
+              )}
+
+              {reportError && (
+                <p className="mt-2 rounded-lg bg-[#fbeae4] px-3 py-2 text-[11px] leading-relaxed text-[#9d4b2c]">
+                  {reportError}
+                </p>
+              )}
+            </div>
 
             <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
               <p className="text-[11px] leading-relaxed text-ink-faint">

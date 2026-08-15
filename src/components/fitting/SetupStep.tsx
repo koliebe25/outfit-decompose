@@ -20,6 +20,7 @@ export function SetupStep() {
     loadCatalog,
     addUserProduct,
     removeUserProduct,
+    removeSaved,
     selectedId,
     select,
     analyze,
@@ -52,7 +53,10 @@ export function SetupStep() {
     }
   };
 
-  const ready = Boolean(personImage && selectedId);
+  const selected = catalog.find((p) => p.id === selectedId);
+  const ready = Boolean(personImage && selected);
+  // 보관함 제품은 분석이 끝난 채로 들어오므로 분석을 다시 부르지 않는다.
+  const alreadyAnalyzed = Boolean(selected?.info);
 
   return (
     <div className="mx-auto w-full max-w-5xl py-8">
@@ -159,11 +163,22 @@ export function SetupStep() {
                       {product.name}
                     </span>
                   </button>
-                  {product.source === "user" && (
+
+                  {product.source === "saved" && (
+                    <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-full bg-ink/85 px-2 py-0.5 text-[10px] font-medium text-linen">
+                      분석 완료
+                    </span>
+                  )}
+
+                  {product.source !== "builtin" && (
                     <button
                       type="button"
                       aria-label="제품 삭제"
-                      onClick={() => removeUserProduct(product.id)}
+                      onClick={() =>
+                        product.source === "saved"
+                          ? void removeSaved(product.id)
+                          : removeUserProduct(product.id)
+                      }
                       className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-xs text-ink-soft shadow hover:bg-white"
                     >
                       ✕
@@ -174,11 +189,21 @@ export function SetupStep() {
             })}
           </div>
 
-          {catalogLoaded && catalog.length === 0 && (
+          {catalogLoaded && catalog.length === 0 ? (
             <p className="mt-3 text-xs leading-relaxed text-ink-faint">
               기본 제품이 없습니다. 제품 사진을 올리거나,{" "}
               <code className="rounded bg-linen-deep px-1 py-0.5">public/products</code> 폴더에
-              이미지를 넣어두면 여기에 자동으로 나타납니다.
+              이미지를 넣어두면 여기에 자동으로 나타납니다. Outfit Decompose 에서 분해한
+              제품컷을 보관함에 넣어도 여기에 뜹니다.
+            </p>
+          ) : (
+            <p className="mt-3 text-xs leading-relaxed text-ink-faint">
+              <span className="rounded-full bg-ink/85 px-2 py-0.5 text-[10px] font-medium text-linen">
+                분석 완료
+              </span>{" "}
+              표시는 Outfit Decompose 에서 분해해 보관한 제품입니다. 색·소재·핏이 이미 분석되어
+              있어 <strong className="font-semibold">분석 비용 없이</strong> 바로 입어볼 수
+              있습니다.
             </p>
           )}
 
@@ -205,10 +230,18 @@ export function SetupStep() {
           onClick={() => void analyze()}
           className="w-full max-w-sm rounded-full bg-ink px-6 py-4 text-sm font-semibold text-linen transition hover:bg-[#2c261e] disabled:cursor-not-allowed disabled:bg-[#cdc5b8]"
         >
-          {analyzing ? "제품 분석 중…" : "제품 분석하고 다음으로"}
+          {analyzing
+            ? "제품 분석 중…"
+            : alreadyAnalyzed
+              ? "저장된 정보로 바로 다음으로"
+              : "제품 분석하고 다음으로"}
         </button>
         <p className="mt-3 text-xs text-ink-faint">
-          분석 예상 비용 약 {formatKrw(productAnalysisCostUsd(keys.provider))}
+          {alreadyAnalyzed ? (
+            <>분석이 끝난 제품이라 이 단계는 무료입니다</>
+          ) : (
+            <>분석 예상 비용 약 {formatKrw(productAnalysisCostUsd(keys.provider))}</>
+          )}
           <span className="mx-1.5 opacity-50">·</span>
           이미지 생성 비용은 다음 단계에서 확인합니다
         </p>

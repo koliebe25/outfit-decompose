@@ -115,6 +115,29 @@ export async function fileToDataUrl(file: File, maxEdge = 1600): Promise<string>
   return canvas.toDataURL("image/jpeg", 0.92);
 }
 
+/**
+ * 이미 data URL 인 이미지를 줄인다. 제품컷 원본은 1K~2K PNG 라 그대로 저장하면
+ * 무겁고, 참조 이미지로 쓰는 데는 1024px 이면 충분하다.
+ */
+export async function downscaleDataUrl(dataUrl: string, maxEdge = 1024): Promise<string> {
+  const image = await loadImage(dataUrl);
+  const longest = Math.max(image.naturalWidth, image.naturalHeight);
+  const scale = Math.min(1, maxEdge / longest);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.naturalWidth * scale);
+  canvas.height = Math.round(image.naturalHeight * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUrl;
+
+  // 제품컷은 흰 배경이므로 투명 영역이 검게 남지 않도록 흰색을 먼저 깐다.
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.92);
+}
+
 /** public/products 의 이미지는 URL 이라 서버로 보내기 전에 data URL 로 바꿔야 한다. */
 export async function urlToDataUrl(url: string): Promise<string> {
   if (url.startsWith("data:")) return url;

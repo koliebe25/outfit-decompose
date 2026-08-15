@@ -4,7 +4,7 @@ import type { Provider, QualityKey } from "../types";
 /**
  * 트라이온은 버튼 한 번에 이미지 1장이라 계산이 단순하지만, 룩북 앱과 두 군데가 다르다.
  *   1. 분석 대상이 착장 전체가 아니라 제품 하나라서 토큰이 훨씬 적다.
- *   2. 참조 이미지가 두 장이고 OpenAI 는 input_fidelity: high 로 보내므로 입력 할증이 크다.
+ *   2. 참조 이미지가 두 장(사람 + 제품)이라 OpenAI 의 입력 할증이 룩북 앱의 두 배다.
  * 그래서 단가표(../pricing)는 공유하고 추정치만 여기서 따로 잡는다.
  */
 
@@ -13,12 +13,12 @@ const PRODUCT_ANALYSIS_TOKENS = { input: 1800, output: 900 };
 
 /**
  * 이미지 생성 요청의 입력 과금(달러/장).
- * Gemini 는 참조 이미지를 따로 청구하지 않는다. OpenAI 는 참조 사진 2장 + 긴 프롬프트에
- * input_fidelity: high 가 얹히므로 룩북 앱(0.012)보다 크게 잡는다.
+ * Gemini 는 참조 이미지를 따로 청구하지 않는다. OpenAI 는 참조 사진이 2장이고 프롬프트도
+ * 길어 룩북 앱(1장 기준 0.012)의 약 두 배로 잡는다.
  */
 const INPUT_SURCHARGE: Record<Provider, number> = {
   gemini: 0,
-  openai: 0.03,
+  openai: 0.02,
 };
 
 export function productAnalysisCostUsd(provider: Provider) {

@@ -1,3 +1,4 @@
+import { messageOf, statusOf } from "./errorMessage";
 import { KeyError } from "./providers";
 import type { Provider } from "./types";
 
@@ -7,36 +8,6 @@ import type { Provider } from "./types";
  * 무의미한 재시도로 시간을 버리지 않는다.
  */
 type QuotaKind = "spendCap" | "freeTier" | "insufficientCredit" | null;
-
-/**
- * Gemini SDK 는 error.message 에 `API error occurred: {"httpMeta":…}` 같은 껍데기만 담고
- * 진짜 사유는 error.body(JSON 문자열)에 넣는다. 그대로 노출하면 사용자가
- * "키가 틀렸다"는 사실을 알 수 없으므로 body 를 먼저 본다.
- */
-function messageOf(error: unknown) {
-  const err = (error ?? {}) as {
-    message?: string;
-    body?: string;
-    error?: { message?: string };
-  };
-
-  if (typeof err.body === "string") {
-    try {
-      const parsed = JSON.parse(err.body);
-      const first = Array.isArray(parsed) ? parsed[0] : parsed;
-      const detail = first?.error?.message ?? first?.message;
-      if (detail) return String(detail);
-    } catch {
-      // JSON 이 아니면 아래의 일반 경로로 넘어간다.
-    }
-  }
-
-  return err.error?.message ?? err.message ?? "";
-}
-
-function statusOf(error: unknown) {
-  return (error as { status?: number })?.status;
-}
 
 export function quotaKind(error: unknown): QuotaKind {
   if (statusOf(error) !== 429) return null;

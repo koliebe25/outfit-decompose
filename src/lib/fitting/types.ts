@@ -33,11 +33,20 @@ export const SLOT_LABEL_KO: Record<ProductSlot, string> = {
 /** 카탈로그에 뜨는 제품 한 칸. */
 export interface CatalogProduct {
   id: string;
-  /** builtin = public/products 폴더에서 읽어온 것, user = 이 브라우저에서 올린 것 */
-  source: "builtin" | "user";
+  /**
+   * builtin = public/products 폴더에서 읽어온 것
+   * user    = 이 브라우저에서 올린 것
+   * saved   = Outfit Decompose 에서 분해해 보관함에 넣은 것
+   */
+  source: "builtin" | "user" | "saved";
   name: string;
-  /** builtin 은 "/products/xxx.jpg", user 는 data URL */
+  /** builtin 은 "/products/xxx.jpg", 나머지는 data URL */
   image: string;
+  /**
+   * 이미 분석이 끝난 제품이면 그 결과. 있으면 분석 요청을 건너뛰므로 비용이 들지 않는다.
+   * (saved 제품만 가진다)
+   */
+  info?: ProductInfo;
 }
 
 export interface ProductAttributes {

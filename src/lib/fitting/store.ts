@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import type { KeySettings, Provider, QualityKey } from "../types";
 import { urlToDataUrl } from "./compose";
+import { deleteSavedProduct, listSavedProducts } from "./savedProducts";
 import type {
   CatalogProduct,
   FitAspectKey,
@@ -83,6 +84,7 @@ interface State {
   loadCatalog: () => Promise<void>;
   addUserProduct: (name: string, dataUrl: string) => void;
   removeUserProduct: (id: string) => void;
+  removeSaved: (id: string) => Promise<void>;
   select: (id: string) => void;
   setNote: (note: string) => void;
   setQuality: (quality: QualityKey) => void;
@@ -116,18 +118,30 @@ export const useFittingStore = create<State>((set, get) => ({
 
   loadCatalog: async () => {
     if (get().catalogLoaded) return;
+
+    // 보관함(Outfit Decompose 에서 넘어온 제품)이 먼저 보이도록 앞에 놓는다.
+    const saved: CatalogProduct[] = (await listSavedProducts()).map((product) => ({
+      id: product.id,
+      source: "saved",
+      name: product.name,
+      image: product.image,
+      info: product.info,
+    }));
+
+    let builtin: CatalogProduct[] = [];
     try {
       const response = await fetch("/api/fitting/products");
       const json = (await response.json()) as { products?: CatalogProduct[] };
-      // 사용자가 이미 올린 제품은 남기고 기본 제품만 앞에 붙인다.
-      set((state) => ({
-        catalog: [...(json.products ?? []), ...state.catalog.filter((p) => p.source === "user")],
-        catalogLoaded: true,
-      }));
+      builtin = json.products ?? [];
     } catch {
       // 폴더가 없거나 읽지 못해도 사용자가 직접 올릴 수 있으므로 조용히 넘어간다.
-      set({ catalogLoaded: true });
     }
+
+    // 사용자가 이미 올린 제품은 남긴다.
+    set((state) => ({
+      catalog: [...saved, ...builtin, ...state.catalog.filter((p) => p.source === "user")],
+      catalogLoaded: true,
+    }));
   },
 
   addUserProduct: (name, dataUrl) =>
@@ -155,12 +169,27 @@ export const useFittingStore = create<State>((set, get) => ({
       product: state.selectedId === id ? undefined : state.product,
     })),
 
+  removeSaved: async (id) => {
+    await deleteSavedProduct(id);
+    set((state) => ({
+      catalog: state.catalog.filter((p) => p.id !== id),
+      selectedId: state.selectedId === id ? undefined : state.selectedId,
+      productImage: state.selectedId === id ? undefined : state.productImage,
+      product: state.selectedId === id ? undefined : state.product,
+    }));
+  },
+
   select: (id) => {
     const item = get().catalog.find((p) => p.id === id);
     if (!item) return;
     // 분석 결과는 제품에 종속이므로 제품이 바뀌면 버린다.
-    set({ selectedId: id, product: undefined, productImage: undefined, error: undefined });
-    if (item.image.startsWith("data:")) set({ productImage: item.image });
+    // 단, 보관함 제품은 분석이 끝난 채로 들어오므로 그대로 가져다 쓴다.
+    set({
+      selectedId: id,
+      product: item.info ? { ...item.info } : undefined,
+      productImage: item.image.startsWith("data:") ? item.image : undefined,
+      error: undefined,
+    });
   },
 
   setNote: (note) => set({ note }),
@@ -200,6 +229,13 @@ export const useFittingStore = create<State>((set, get) => ({
     try {
       // public/products 의 제품은 URL 이라 서버로 보내기 전에 data URL 로 바꾼다.
       const productImage = await urlToDataUrl(item.image);
+
+      // 보관함 제품은 Outfit Decompose 에서 이미 분석을 마쳤다. 다시 부르지 않는다.
+      if (item.info) {
+        set({ product: { ...item.info }, productImage, step: "review" });
+        return;
+      }
+
       const product = await postJson<ProductInfo>("/api/fitting/analyze", {
         image: productImage,
         ...credentialsOf(keys),

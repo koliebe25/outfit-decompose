@@ -44,7 +44,15 @@ export function FittingApp() {
             ))}
           </nav>
 
-          <FittingKeySettings />
+          <div className="flex items-center gap-2">
+            <a
+              href="/"
+              className="whitespace-nowrap rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink-soft transition hover:bg-linen"
+            >
+              ↩ Outfit Decompose
+            </a>
+            <FittingKeySettings />
+          </div>
         </div>
       </header>
 
