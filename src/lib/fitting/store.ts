@@ -105,7 +105,8 @@ export const useFittingStore = create<State>((set, get) => ({
   catalog: [],
   catalogLoaded: false,
   note: "",
-  quality: "pro",
+  // 기본은 가장 싼 티어(Nano Banana 2 Lite). 광고용 최종본은 "프로"로 올려서 뽑는다.
+  quality: "standard",
   aspect: "portrait45",
   view: "all",
   analyzing: false,

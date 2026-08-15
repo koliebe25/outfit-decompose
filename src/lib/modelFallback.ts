@@ -17,11 +17,22 @@ function candidates(configured: string | undefined, ...fallbacks: string[]) {
   return [...new Set(list)];
 }
 
+/**
+ * 기본값은 **각 계열에서 가장 싼 티어**다 (Gemini flash-lite / OpenAI nano·mini).
+ * 화질을 올리고 싶으면 화면의 "프로" 토글을 쓰거나 환경변수로 모델을 지정한다.
+ */
 export const MODEL_CANDIDATES = {
   gemini: {
-    analysis: candidates(process.env.GEMINI_ANALYSIS_MODEL, "gemini-3.7-flash", "gemini-2.5-flash"),
-    // Nano Banana 2 = gemini-3-pro-image. 같은 모델이 nano-banana-pro-preview 라는
-    // 별칭으로도 노출되는 계정이 있어 바로 뒤에 둔다. 그 뒤는 구형 대체재다.
+    // flash-lite 계열이 가장 싸다. 마지막의 3.7-flash 는 lite 가 없는 계정용 대비책.
+    analysis: candidates(
+      process.env.GEMINI_ANALYSIS_MODEL,
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
+      "gemini-2.5-flash-lite",
+      "gemini-3.7-flash",
+    ),
+    // 프로 = Nano Banana 2 Pro. 같은 모델이 nano-banana-pro-preview 별칭으로
+    // 노출되는 계정이 있어 바로 뒤에 둔다.
     imagePro: candidates(
       process.env.GEMINI_IMAGE_MODEL_PRO,
       "gemini-3-pro-image",
@@ -29,16 +40,30 @@ export const MODEL_CANDIDATES = {
       "gemini-3.1-flash-image",
       "gemini-2.5-flash-image",
     ),
+    // 스탠다드 = Nano Banana 2 Lite. 앱의 기본 화질이라 평소에는 이것이 돈다.
     imageStandard: candidates(
       process.env.GEMINI_IMAGE_MODEL_STANDARD,
+      "gemini-3.1-flash-lite-image",
       "gemini-3.1-flash-image",
-      "gemini-3-pro-image",
       "gemini-2.5-flash-image",
     ),
   },
   openai: {
-    analysis: candidates(process.env.OPENAI_ANALYSIS_MODEL, "gpt-5.6-terra"),
-    image: candidates(process.env.OPENAI_IMAGE_MODEL, "gpt-image-2"),
+    // nano 계열이 가장 싸다. 셋 다 이미지 입력과 json_schema 를 받는다.
+    analysis: candidates(
+      process.env.OPENAI_ANALYSIS_MODEL,
+      "gpt-5.4-nano",
+      "gpt-5-nano",
+      "gpt-4.1-nano",
+      "gpt-5.6-terra",
+    ),
+    // gpt-image-1-mini 가 가장 싸고, 참조 이미지 여러 장도 받는다.
+    image: candidates(
+      process.env.OPENAI_IMAGE_MODEL,
+      "gpt-image-1-mini",
+      "gpt-image-2",
+      "gpt-image-1",
+    ),
   },
 };
 

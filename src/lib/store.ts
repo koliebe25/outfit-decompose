@@ -106,7 +106,8 @@ export const useStore = create<State>((set, get) => ({
   items: [],
   heroStatus: "idle",
   aspect: "portrait",
-  quality: "pro",
+  // 기본은 가장 싼 티어(Nano Banana 2 Lite). 광고용 최종본은 "프로"로 올려서 뽑는다.
+  quality: "standard",
   analyzing: false,
   generating: false,
   // 서버 렌더와 첫 클라이언트 렌더가 같아야 하므로 여기서는 저장소를 읽지 않는다.

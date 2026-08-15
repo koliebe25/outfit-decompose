@@ -16,14 +16,14 @@ const PROVIDERS: Array<{
     label: "Google Gemini",
     placeholder: "AIza… 또는 발급받은 키",
     issueUrl: "https://aistudio.google.com/apikey",
-    hint: "분석 gemini-3.7-flash · 생성 Nano Banana",
+    hint: "분석 flash-lite · 생성 Nano Banana 2 Lite",
   },
   {
     key: "openai",
     label: "OpenAI",
     placeholder: "sk-…",
     issueUrl: "https://platform.openai.com/api-keys",
-    hint: "분석 gpt-5.6-terra · 생성 gpt-image-2",
+    hint: "분석 gpt-5.4-nano · 생성 gpt-image-1-mini",
   },
 ];
 

@@ -55,6 +55,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       total: names.length,
+      all: names,
       image: names.filter((n) => IMAGE_HINT.test(n)),
       // 앱이 쓰려는 모델 중 실제로 이 키에 있는 것
       usable: [...new Set(wanted)].filter((n) => names.includes(n)),

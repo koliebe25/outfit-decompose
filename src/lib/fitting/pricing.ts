@@ -18,7 +18,7 @@ const PRODUCT_ANALYSIS_TOKENS = { input: 1800, output: 900 };
  */
 const INPUT_SURCHARGE: Record<Provider, number> = {
   gemini: 0,
-  openai: 0.02,
+  openai: 0.008,
 };
 
 export function productAnalysisCostUsd(provider: Provider) {

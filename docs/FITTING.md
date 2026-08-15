@@ -83,15 +83,18 @@
 
 | 지점 | Gemini | OpenAI |
 |---|---:|---:|
-| 제품 분석 1회 | 약 ₩7 | 약 ₩20 |
-| 3뷰 시트 1장 (스탠다드) | ₩86 | ₩86 |
-| 3뷰 시트 1장 (프로) | ₩189 | ₩262 |
+| 제품 분석 1회 | 약 ₩1 | 약 ₩1 |
+| 3뷰 시트 1장 (스탠다드 · 기본) | 약 ₩48 | 약 ₩33 |
+| 3뷰 시트 1장 (프로) | ₩189 | 약 ₩82 |
 
-한 번 만드는 데 **₩90~270** 입니다. 착장 전체를 분해하는 Outfit Decompose(₩850~2,800)보다
-훨씬 싼 이유는 이미지를 딱 한 장만 만들기 때문입니다.
+기본값인 스탠다드로 한 번 만드는 데 **₩35~50** 입니다. 착장 전체를 분해하는
+Outfit Decompose 보다 훨씬 싼 이유는 이미지를 딱 한 장만 만들기 때문입니다.
 
 OpenAI 는 참조 이미지가 두 장이고 프롬프트도 길어 입력 과금이 더 붙습니다.
 그 몫이 단가에 반영되어 있습니다.
+
+> ⚠ **lite·mini 티어 단가는 추정치입니다.** 확인된 값은 Gemini 프로($0.134/장) 뿐입니다.
+> 실제 청구서와 다르면 `src/lib/pricing.ts` 의 표를 고치세요.
 
 환율은 `.env.local` 의 `NEXT_PUBLIC_USD_KRW` 로 바꿉니다.
 
@@ -106,11 +109,15 @@ OpenAI 는 참조 이미지가 두 장이고 프롬프트도 길어 입력 과�
 다음 후보로 넘어갑니다. 키가 틀렸거나 한도를 넘은 오류는 다음 후보에서도 똑같이 실패하므로
 그대로 안내합니다.
 
+기본값은 각 계열에서 **가장 싼 티어**이고, 앱의 기본 화질도 스탠다드입니다.
+
 | 용도 | 후보 순서 |
 |---|---|
-| 이미지 (프로) | `gemini-3-pro-image` (**Nano Banana 2**) → `nano-banana-pro-preview` → `gemini-3.1-flash-image` → `gemini-2.5-flash-image` |
-| 이미지 (스탠다드) | `gemini-3.1-flash-image` → `gemini-3-pro-image` → `gemini-2.5-flash-image` |
-| 분석 | `gemini-3.7-flash` → `gemini-2.5-flash` |
+| 이미지 (스탠다드 · 기본) | `gemini-3.1-flash-lite-image` (**Nano Banana 2 Lite**) → `gemini-3.1-flash-image` → `gemini-2.5-flash-image` |
+| 이미지 (프로) | `gemini-3-pro-image` (Nano Banana 2 Pro) → `nano-banana-pro-preview` → `gemini-3.1-flash-image` → `gemini-2.5-flash-image` |
+| 분석 (Gemini) | `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-2.5-flash-lite` → `gemini-3.7-flash` |
+| 분석 (OpenAI) | `gpt-5.4-nano` → `gpt-5-nano` → `gpt-4.1-nano` → `gpt-5.6-terra` |
+| 이미지 (OpenAI) | `gpt-image-1-mini` → `gpt-image-2` → `gpt-image-1` |
 
 **② 키가 실제로 쓸 수 있는 모델을 조회합니다.** 설정(⚙︎) → **이 키로 쓸 수 있는 모델 확인**을
 누르면 그 키의 모델 목록과, 앱이 쓰려는 모델 중 무엇이 있고 무엇이 없는지 그대로 보여줍니다.
@@ -120,10 +127,15 @@ OpenAI 는 참조 이미지가 두 장이고 프롬프트도 길어 입력 과�
 언제나 첫 번째 후보입니다.
 
 ```
+GEMINI_IMAGE_MODEL_STANDARD=gemini-3.1-flash-lite-image
 GEMINI_IMAGE_MODEL_PRO=gemini-3-pro-image
-GEMINI_IMAGE_MODEL_STANDARD=gemini-3.1-flash-image
-GEMINI_ANALYSIS_MODEL=gemini-3.7-flash
+GEMINI_ANALYSIS_MODEL=gemini-3.5-flash-lite
+OPENAI_IMAGE_MODEL=gpt-image-1-mini
+OPENAI_ANALYSIS_MODEL=gpt-5.4-nano
 ```
+
+> **모델을 바꾸면 `src/lib/pricing.ts` 의 단가표도 함께 고치세요.** 화면의 금액은 그 표에서
+> 나오므로, 모델만 바꾸면 엉뚱한 금액이 표시됩니다.
 
 > **이미지 생성은 무료 등급에서 막혀 있습니다.** 결제를 연결하지 않으면 어떤 모델을 골라도
 > 생성이 되지 않습니다. `월 지출 한도(spending cap) 초과` 는 기다린다고 풀리지 않으니
