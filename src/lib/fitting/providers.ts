@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import OpenAI, { toFile } from "openai";
 import { MODELS, resolveKey, splitDataUrl, type Credentials } from "../providers";
+import { toStrictJsonSchema } from "../schema";
 import type { QualityKey } from "../types";
 import {
   PRODUCT_ANALYSIS_INSTRUCTION,
@@ -45,7 +46,8 @@ export async function analyzeProduct(
         format: {
           type: "json_schema",
           name: "product_spec",
-          schema: PRODUCT_ANALYSIS_SCHEMA as unknown as Record<string, unknown>,
+          // strict 모드가 기본이라 additionalProperties: false 가 없으면 요청이 거부된다.
+          schema: toStrictJsonSchema(PRODUCT_ANALYSIS_SCHEMA) as Record<string, unknown>,
         },
       },
     });

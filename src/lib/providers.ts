@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import OpenAI, { toFile } from "openai";
 import { ANALYSIS_SCHEMA, ANALYSIS_SYSTEM } from "./prompts";
+import { toStrictJsonSchema } from "./schema";
 import type { Provider, QualityKey } from "./types";
 
 export const MODELS = {
@@ -81,7 +82,8 @@ export async function analyzeOutfit(creds: Credentials, image: string): Promise<
         format: {
           type: "json_schema",
           name: "outfit_breakdown",
-          schema: ANALYSIS_SCHEMA as unknown as Record<string, unknown>,
+          // strict 모드가 기본이라 additionalProperties: false 가 없으면 요청이 거부된다.
+          schema: toStrictJsonSchema(ANALYSIS_SCHEMA) as Record<string, unknown>,
         },
       },
     });
