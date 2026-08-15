@@ -32,7 +32,7 @@ export class KeyError extends Error {
  * 사용자 키가 오면 그것을 쓰고, 없으면 서버 내장 키로 넘어간다.
  * 사용자 키는 어디에도 저장하지 않고 이 요청 처리에만 쓴다.
  */
-function resolveKey({ provider, apiKey }: Credentials): string {
+export function resolveKey({ provider, apiKey }: Credentials): string {
   const trimmed = apiKey?.trim();
   if (trimmed) return trimmed;
 
@@ -55,7 +55,7 @@ export function hasBuiltinKey() {
 const ANALYSIS_INSTRUCTION =
   "Analyze the outfit in this photo and return the breakdown as JSON.";
 
-function splitDataUrl(dataUrl: string) {
+export function splitDataUrl(dataUrl: string) {
   const match = /^data:([^;]+);base64,(.+)$/s.exec(dataUrl);
   if (!match) throw new Error("이미지 형식을 읽을 수 없습니다.");
   return { mimeType: match[1], base64: match[2] };

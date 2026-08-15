@@ -11,7 +11,7 @@ import type { Provider, QualityKey } from "./types";
 export const USD_KRW = Number(process.env.NEXT_PUBLIC_USD_KRW) || 1414;
 
 /** 달러/100만 토큰 */
-const TOKEN_RATES: Record<Provider, { input: number; output: number }> = {
+export const TOKEN_RATES: Record<Provider, { input: number; output: number }> = {
   gemini: { input: 0.75, output: 3.75 }, // gemini-3.7-flash
   openai: { input: 2.0, output: 12.0 }, // gpt-5.6-terra
 };
@@ -23,7 +23,10 @@ const TOKEN_RATES: Record<Provider, { input: number; output: number }> = {
 const ANALYSIS_TOKENS = { input: 2500, output: 3000 };
 
 /** 이미지 1장당 달러. 세로(착용컷)와 정방(제품컷)의 단가가 다를 수 있다. */
-const IMAGE_RATES: Record<Provider, Record<QualityKey, { portrait: number; square: number }>> = {
+export const IMAGE_RATES: Record<
+  Provider,
+  Record<QualityKey, { portrait: number; square: number }>
+> = {
   gemini: {
     // gemini-3.1-flash-image 1K / gemini-3-pro-image 2K — 비율과 무관하게 동일
     standard: { portrait: 0.067, square: 0.067 },
