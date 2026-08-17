@@ -16,7 +16,7 @@ export function ResultStep() {
     sheet,
     sheetDemo,
     generating,
-    product,
+    products,
     aspect,
     setAspect,
     view,
@@ -64,7 +64,9 @@ export function ResultStep() {
     if (!preview) return;
     setExportError(undefined);
     try {
-      const name = safeFilename(product?.attributes.nameKo ?? "fitting");
+      // 여러 개를 함께 입혔으면 대표 이름 하나 + 개수로 파일명을 만든다.
+      const first = products[0]?.info.attributes.nameKo ?? "fitting";
+      const name = safeFilename(products.length > 1 ? `${first}_외${products.length - 1}` : first);
       const viewLabel = VIEW_PRESETS.find((v) => v.key === view)?.labelKo ?? "";
       downloadDataUrl(preview, `${name}_${viewLabel}_${aspectPreset.ratio.replace(":", "x")}.png`);
     } catch (error) {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useFittingStore } from "@/lib/fitting/store";
-import type { Provider } from "@/lib/types";
+import type { KeySettings, Provider } from "@/lib/types";
 
 const PROVIDERS: Array<{
   key: Provider;
@@ -39,7 +39,42 @@ export function FittingKeySettings() {
   const [checking, setChecking] = useState(false);
   const [report, setReport] = useState<ModelReport>();
   const [reportError, setReportError] = useState<string>();
+  const [saved, setSaved] = useState(false);
   const { keys, setKeys, keysHydrated, hydrateKeys } = useFittingStore();
+
+  /**
+   * 패널을 여는 동안은 입력을 draft 에만 담는다. 예전에는 한 글자 칠 때마다
+   * 곧바로 저장돼 "저장했는지" 알 수 없었고 되돌릴 수도 없었다.
+   */
+  const [draft, setDraft] = useState<KeySettings>(keys);
+
+  const openPanel = () => {
+    setDraft(keys);
+    setReport(undefined);
+    setReportError(undefined);
+    setSaved(false);
+    setOpen(true);
+  };
+
+  const close = () => setOpen(false);
+
+  const save = () => {
+    setKeys(draft);
+    setSaved(true);
+    window.setTimeout(() => setSaved(false), 1600);
+  };
+
+  const clear = () => {
+    const empty: KeySettings = { ...draft, geminiKey: "", openaiKey: "" };
+    setDraft(empty);
+    setKeys(empty); // 지우기는 되돌릴 것이 없으므로 즉시 반영한다
+    setReport(undefined);
+  };
+
+  const dirty =
+    draft.provider !== keys.provider ||
+    draft.geminiKey !== keys.geminiKey ||
+    draft.openaiKey !== keys.openaiKey;
 
   /** 모델 ID 는 계정마다 다르다. 추측 대신 이 키로 실제 쓸 수 있는 것을 물어본다. */
   const checkModels = async () => {
@@ -51,8 +86,9 @@ export function FittingKeySettings() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          provider: keys.provider,
-          apiKey: keys.provider === "openai" ? keys.openaiKey.trim() : keys.geminiKey.trim(),
+          // 저장 전이라도 방금 입력한 키로 확인할 수 있어야 한다.
+          provider: draft.provider,
+          apiKey: draft.provider === "openai" ? draft.openaiKey.trim() : draft.geminiKey.trim(),
         }),
       });
       const json = await response.json();
@@ -79,7 +115,7 @@ export function FittingKeySettings() {
     <div className="relative">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? close() : openPanel())}
         className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
           open ? "border-ink bg-ink text-linen" : "border-line bg-white text-ink-soft hover:bg-linen"
         }`}
@@ -95,7 +131,7 @@ export function FittingKeySettings() {
           <button
             type="button"
             aria-label="닫기"
-            onClick={() => setOpen(false)}
+            onClick={close}
             className="fixed inset-0 z-10 cursor-default"
           />
           <div className="absolute right-0 z-20 mt-2 w-[400px] rounded-2xl border border-line bg-white p-5 shadow-xl">
@@ -109,9 +145,9 @@ export function FittingKeySettings() {
                 <button
                   key={p.key}
                   type="button"
-                  onClick={() => setKeys({ provider: p.key })}
+                  onClick={() => setDraft((d) => ({ ...d, provider: p.key }))}
                   className={`flex-1 rounded-full px-3 py-2 text-xs font-medium transition ${
-                    keys.provider === p.key ? "bg-ink text-linen" : "text-ink-soft hover:bg-white"
+                    draft.provider === p.key ? "bg-ink text-linen" : "text-ink-soft hover:bg-white"
                   }`}
                 >
                   {p.label}
@@ -119,7 +155,7 @@ export function FittingKeySettings() {
               ))}
             </div>
 
-            {PROVIDERS.filter((p) => p.key === keys.provider).map((p) => (
+            {PROVIDERS.filter((p) => p.key === draft.provider).map((p) => (
               <div key={p.key} className="mt-4">
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-medium text-ink-soft">
@@ -130,14 +166,17 @@ export function FittingKeySettings() {
                     autoComplete="off"
                     spellCheck={false}
                     placeholder={p.placeholder}
-                    value={p.key === "openai" ? keys.openaiKey : keys.geminiKey}
+                    value={p.key === "openai" ? draft.openaiKey : draft.geminiKey}
                     onChange={(e) =>
-                      setKeys(
+                      setDraft((d) =>
                         p.key === "openai"
-                          ? { openaiKey: e.target.value }
-                          : { geminiKey: e.target.value },
+                          ? { ...d, openaiKey: e.target.value }
+                          : { ...d, geminiKey: e.target.value },
                       )
                     }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") save();
+                    }}
                     className="w-full rounded-lg border border-line bg-linen px-3 py-2 font-mono text-xs outline-none focus:border-accent"
                   />
                 </label>
@@ -153,7 +192,7 @@ export function FittingKeySettings() {
                   </a>
                 </div>
 
-                {p.key === "openai" && !keys.openaiKey.trim() && (
+                {p.key === "openai" && !draft.openaiKey.trim() && (
                   <p className="mt-3 rounded-lg bg-[#fdf4e8] px-3 py-2 text-[11px] leading-relaxed text-[#8a6534]">
                     OpenAI 는 내장 키가 없습니다. 본인 키를 입력해야 동작합니다.
                   </p>
@@ -210,19 +249,38 @@ export function FittingKeySettings() {
               )}
             </div>
 
-            <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
+            <div className="mt-4 border-t border-line pt-3">
               <p className="text-[11px] leading-relaxed text-ink-faint">
-                키는 이 브라우저 탭에만 보관되고
-                <br />
-                서버에 저장되지 않습니다.
+                키는 이 브라우저 탭에만 보관되고 서버에 저장되지 않습니다.
+                {dirty && (
+                  <span className="ml-1 font-medium text-accent">저장하지 않은 변경이 있습니다.</span>
+                )}
               </p>
-              <button
-                type="button"
-                onClick={() => setKeys({ geminiKey: "", openaiKey: "" })}
-                className="shrink-0 rounded-lg border border-line px-3 py-1.5 text-[11px] text-ink-soft hover:bg-linen"
-              >
-                키 지우기
-              </button>
+
+              <div className="mt-2.5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={clear}
+                  className="rounded-lg border border-line px-3 py-2 text-[11px] text-ink-soft hover:bg-linen"
+                >
+                  키 지우기
+                </button>
+                <button
+                  type="button"
+                  onClick={close}
+                  className="rounded-lg border border-line px-3 py-2 text-[11px] text-ink-soft hover:bg-linen"
+                >
+                  닫기
+                </button>
+                <button
+                  type="button"
+                  onClick={save}
+                  disabled={!dirty}
+                  className="flex-1 rounded-lg bg-ink px-3 py-2 text-[11px] font-semibold text-linen transition hover:bg-[#2c261e] disabled:cursor-not-allowed disabled:bg-[#cdc5b8]"
+                >
+                  {saved ? "✓ 저장됨" : "저장"}
+                </button>
+              </div>
             </div>
           </div>
         </>

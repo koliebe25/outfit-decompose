@@ -4,14 +4,19 @@ import { create } from "zustand";
 import type { KeySettings, Provider, QualityKey } from "../types";
 import { urlToDataUrl } from "./compose";
 import { deleteSavedProduct, listSavedProducts } from "./savedProducts";
-import type {
-  CatalogProduct,
-  FitAspectKey,
-  ProductInfo,
-  ViewKey,
-} from "./types";
+import type { CatalogProduct, FitAspectKey, ProductInfo, ViewKey } from "./types";
 
 type Step = "setup" | "review" | "result";
+
+/** 분석까지 끝나 입힐 준비가 된 제품 하나. */
+export interface SelectedProduct {
+  /** 카탈로그 id */
+  id: string;
+  name: string;
+  /** data URL (public/products 의 URL 도 여기서는 data URL 로 바뀐 뒤다) */
+  image: string;
+  info: ProductInfo;
+}
 
 /**
  * API 키는 sessionStorage 에만 둔다. 탭을 닫으면 사라져 공용 PC 에 남지 않고,
@@ -57,16 +62,29 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   return json as T;
 }
 
+/** 동시 요청이 많으면 속도 제한에 걸린다. 3개씩 흘려보낸다. */
+async function pool<T>(tasks: Array<() => Promise<T>>, size = 3) {
+  const queue = [...tasks];
+  await Promise.all(
+    Array.from({ length: Math.min(size, queue.length) }, async () => {
+      while (queue.length) {
+        const task = queue.shift();
+        if (task) await task();
+      }
+    }),
+  );
+}
+
 interface State {
   step: Step;
   /** 소비자 전신 사진 (data URL) */
   personImage?: string;
   catalog: CatalogProduct[];
   catalogLoaded: boolean;
-  selectedId?: string;
-  /** 선택한 제품 이미지를 data URL 로 확보해 둔 것 */
-  productImage?: string;
-  product?: ProductInfo;
+  /** 고른 제품들의 카탈로그 id. 순서가 곧 착용 우선순위다. */
+  selectedIds: string[];
+  /** 분석까지 끝난 제품들 (review·result 단계에서 쓰인다) */
+  products: SelectedProduct[];
   note: string;
   quality: QualityKey;
   aspect: FitAspectKey;
@@ -85,15 +103,18 @@ interface State {
   addUserProduct: (name: string, dataUrl: string) => void;
   removeUserProduct: (id: string) => void;
   removeSaved: (id: string) => Promise<void>;
-  select: (id: string) => void;
+  toggle: (id: string) => void;
+  selectAll: () => void;
+  clearSelection: () => void;
   setNote: (note: string) => void;
   setQuality: (quality: QualityKey) => void;
   setAspect: (aspect: FitAspectKey) => void;
   setView: (view: ViewKey) => void;
   setKeys: (patch: Partial<KeySettings>) => void;
   hydrateKeys: () => void;
-  updateProduct: (patch: Partial<ProductInfo>) => void;
-  updateAttribute: (patch: Partial<ProductInfo["attributes"]>) => void;
+  updateProduct: (id: string, patch: Partial<ProductInfo>) => void;
+  updateAttribute: (id: string, patch: Partial<ProductInfo["attributes"]>) => void;
+  dropProduct: (id: string) => void;
   analyze: () => Promise<void>;
   generate: () => Promise<void>;
   backToReview: () => void;
@@ -104,6 +125,8 @@ export const useFittingStore = create<State>((set, get) => ({
   step: "setup",
   catalog: [],
   catalogLoaded: false,
+  selectedIds: [],
+  products: [],
   note: "",
   // 기본은 가장 싼 티어(Nano Banana 2 Lite). 광고용 최종본은 "프로"로 올려서 뽑는다.
   quality: "standard",
@@ -153,11 +176,10 @@ export const useFittingStore = create<State>((set, get) => ({
         name,
         image: dataUrl,
       };
+      // 방금 올린 것은 바로 선택해 준다.
       return {
         catalog: [...state.catalog, product],
-        selectedId: product.id,
-        productImage: dataUrl,
-        product: undefined,
+        selectedIds: [...state.selectedIds, product.id],
         error: undefined,
       };
     }),
@@ -165,33 +187,27 @@ export const useFittingStore = create<State>((set, get) => ({
   removeUserProduct: (id) =>
     set((state) => ({
       catalog: state.catalog.filter((p) => p.id !== id),
-      selectedId: state.selectedId === id ? undefined : state.selectedId,
-      productImage: state.selectedId === id ? undefined : state.productImage,
-      product: state.selectedId === id ? undefined : state.product,
+      selectedIds: state.selectedIds.filter((s) => s !== id),
     })),
 
   removeSaved: async (id) => {
     await deleteSavedProduct(id);
     set((state) => ({
       catalog: state.catalog.filter((p) => p.id !== id),
-      selectedId: state.selectedId === id ? undefined : state.selectedId,
-      productImage: state.selectedId === id ? undefined : state.productImage,
-      product: state.selectedId === id ? undefined : state.product,
+      selectedIds: state.selectedIds.filter((s) => s !== id),
     }));
   },
 
-  select: (id) => {
-    const item = get().catalog.find((p) => p.id === id);
-    if (!item) return;
-    // 분석 결과는 제품에 종속이므로 제품이 바뀌면 버린다.
-    // 단, 보관함 제품은 분석이 끝난 채로 들어오므로 그대로 가져다 쓴다.
-    set({
-      selectedId: id,
-      product: item.info ? { ...item.info } : undefined,
-      productImage: item.image.startsWith("data:") ? item.image : undefined,
+  toggle: (id) =>
+    set((state) => ({
+      selectedIds: state.selectedIds.includes(id)
+        ? state.selectedIds.filter((s) => s !== id)
+        : [...state.selectedIds, id],
       error: undefined,
-    });
-  },
+    })),
+
+  selectAll: () => set((state) => ({ selectedIds: state.catalog.map((p) => p.id) })),
+  clearSelection: () => set({ selectedIds: [] }),
 
   setNote: (note) => set({ note }),
   setQuality: (quality) => set({ quality }),
@@ -211,37 +227,57 @@ export const useFittingStore = create<State>((set, get) => ({
     set({ keys: loadKeys(), keysHydrated: true });
   },
 
-  updateProduct: (patch) =>
-    set((state) => (state.product ? { product: { ...state.product, ...patch } } : state)),
+  updateProduct: (id, patch) =>
+    set((state) => ({
+      products: state.products.map((p) =>
+        p.id === id ? { ...p, info: { ...p.info, ...patch } } : p,
+      ),
+    })),
 
-  updateAttribute: (patch) =>
-    set((state) =>
-      state.product
-        ? { product: { ...state.product, attributes: { ...state.product.attributes, ...patch } } }
-        : state,
-    ),
+  updateAttribute: (id, patch) =>
+    set((state) => ({
+      products: state.products.map((p) =>
+        p.id === id
+          ? { ...p, info: { ...p.info, attributes: { ...p.info.attributes, ...patch } } }
+          : p,
+      ),
+    })),
+
+  dropProduct: (id) =>
+    set((state) => ({
+      products: state.products.filter((p) => p.id !== id),
+      selectedIds: state.selectedIds.filter((s) => s !== id),
+    })),
 
   analyze: async () => {
-    const { personImage, selectedId, catalog, keys } = get();
-    const item = catalog.find((p) => p.id === selectedId);
-    if (!personImage || !item) return;
+    const { personImage, selectedIds, catalog, keys } = get();
+    const chosen = selectedIds
+      .map((id) => catalog.find((p) => p.id === id))
+      .filter((p): p is CatalogProduct => Boolean(p));
+    if (!personImage || chosen.length === 0) return;
 
     set({ analyzing: true, error: undefined });
     try {
-      // public/products 의 제품은 URL 이라 서버로 보내기 전에 data URL 로 바꾼다.
-      const productImage = await urlToDataUrl(item.image);
+      const analyzed: SelectedProduct[] = new Array(chosen.length);
 
-      // 보관함 제품은 Outfit Decompose 에서 이미 분석을 마쳤다. 다시 부르지 않는다.
-      if (item.info) {
-        set({ product: { ...item.info }, productImage, step: "review" });
-        return;
-      }
+      await pool(
+        chosen.map((item, index) => async () => {
+          // public/products 의 제품은 URL 이라 서버로 보내기 전에 data URL 로 바꾼다.
+          const image = await urlToDataUrl(item.image);
 
-      const product = await postJson<ProductInfo>("/api/fitting/analyze", {
-        image: productImage,
-        ...credentialsOf(keys),
-      });
-      set({ product, productImage, step: "review" });
+          // 보관함 제품은 Outfit Decompose 에서 이미 분석을 마쳤다. 다시 부르지 않는다.
+          const info = item.info
+            ? { ...item.info }
+            : await postJson<ProductInfo>("/api/fitting/analyze", {
+                image,
+                ...credentialsOf(keys),
+              });
+
+          analyzed[index] = { id: item.id, name: item.name, image, info };
+        }),
+      );
+
+      set({ products: analyzed.filter(Boolean), step: "review" });
     } catch (error) {
       set({ error: error instanceof Error ? error.message : "제품 분석에 실패했습니다." });
     } finally {
@@ -250,8 +286,8 @@ export const useFittingStore = create<State>((set, get) => ({
   },
 
   generate: async () => {
-    const { personImage, productImage, product, note, quality, keys } = get();
-    if (!personImage || !productImage || !product) return;
+    const { personImage, products, note, quality, keys } = get();
+    if (!personImage || products.length === 0) return;
 
     set({ generating: true, step: "result", error: undefined, sheet: undefined });
     try {
@@ -259,8 +295,8 @@ export const useFittingStore = create<State>((set, get) => ({
         "/api/fitting/generate",
         {
           personImage,
-          productImage,
-          product,
+          productImages: products.map((p) => p.image),
+          products: products.map((p) => p.info),
           note,
           quality,
           ...credentialsOf(keys),
@@ -283,9 +319,8 @@ export const useFittingStore = create<State>((set, get) => ({
     set({
       step: "setup",
       personImage: undefined,
-      selectedId: undefined,
-      productImage: undefined,
-      product: undefined,
+      selectedIds: [],
+      products: [],
       note: "",
       sheet: undefined,
       sheetDemo: undefined,

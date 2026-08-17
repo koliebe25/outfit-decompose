@@ -128,15 +128,31 @@ const SLOT_REPLACEMENT: Record<ProductSlot, string> = {
 };
 
 export interface TryOnPromptInput {
-  product: ProductInfo;
+  /** 함께 입힐 제품들. 순서가 참조 이미지 순서와 같아야 한다. */
+  products: ProductInfo[];
   /** 사용자가 추가로 적은 요청 (한글 가능). 비어 있으면 무시된다. */
   note?: string;
 }
 
-export function buildTryOnPrompt({ product, note }: TryOnPromptInput): string {
+export function buildTryOnPrompt({ products, note }: TryOnPromptInput): string {
   const trimmed = note?.trim();
+  const many = products.length > 1;
 
-  return `One single image showing the SAME ONE person in three full-body views, wearing the product from the second reference photo.
+  // 참조 이미지 번호는 1번이 사람이므로 제품은 2번부터 시작한다.
+  const productBlocks = products
+    .map((product, index) =>
+      [
+        `PRODUCT ${index + 1} — reference photo ${index + 2} — ${product.label} (goes on: ${product.slot})`,
+        product.visualPrompt,
+        `How it is worn: ${product.wearNote}`,
+        SLOT_REPLACEMENT[product.slot],
+      ].join("\n"),
+    )
+    .join("\n\n");
+
+  return `One single image showing the SAME ONE person in three full-body views, wearing ${
+    many ? `ALL ${products.length} products from the other reference photos at the same time` : "the product from the second reference photo"
+  }.
 
 ${PHOTO_STYLE}
 
@@ -164,34 +180,47 @@ This is a real person who is trying the product on. Keep their identity intact i
   in any way. An honest body shape is the entire point of a fitting image.
 - Reuse only the person from this photo. Ignore its background, its lighting and its pose.
 
-REFERENCE 2 — THE PRODUCT (second attached photo):
-${product.visualPrompt}
-How it is worn: ${product.wearNote}
+THE PRODUCTS TO PUT ON — ${products.length} item${many ? "s, all worn together in the same image" : ""}.
+Each block below names the reference photo it comes from, describes the item, and says what
+it replaces. Follow every block.
+
+${productBlocks}
 
 FIDELITY (this image will be used in real product advertising):
-- Reproduce the actual product exactly as it appears in the second reference photo.
-- Do NOT redesign, restyle, modernise, embellish or "improve" it. Do not add pockets,
+- Reproduce each product exactly as it appears in its own reference photo.
+- Do NOT redesign, restyle, modernise, embellish or "improve" any of them. Do not add pockets,
   buttons, seams, prints, logos, trims or hardware that are not visible in the reference.
-- Keep the colour, the pattern scale and alignment, the material sheen and the proportions
-  true to the reference. Show the product at the size it would really be on this body —
-  do not resize it to flatter the person.
+- Keep each item's colour, pattern scale and alignment, material sheen and proportions true to
+  its reference. Show each product at the size it would really be on this body — do not resize
+  anything to flatter the person.
+${
+  many
+    ? `- Do not blend two products into one garment and do not swap their colours or materials.
+  Each stays its own separate item.`
+    : ""
+}
 
 WHAT CHANGES AND WHAT DOES NOT:
-${SLOT_REPLACEMENT[product.slot]}
 Everything else the person wears in the first reference photo is kept as it is, in the same
 colours, in all three views. Do not add any garment or accessory that appears in neither
-reference photo.
+reference photo.${
+    many
+      ? `\nIf two of the listed products would occupy the same place on the body, wear the one listed
+first and leave the other one out entirely rather than layering them oddly.`
+      : ""
+  }
 
 CONSISTENCY ACROSS THE THREE VIEWS:
 - It is one person photographed three times from three angles, not three different people.
-- The garment continues correctly around the body: the back view shows the actual back of
-  the product — its back seams, yoke, hood, straps or closure — not a mirrored front.
+- Every listed product appears in all three views, on the same place on the body.
+- Each garment continues correctly around the body: the back view shows its actual back —
+  back seams, yoke, hood, straps or closure — not a mirrored front.
 - Identical lighting, identical colour, identical fabric and identical fit in all three views.
 
 OUTPUT
 - Head to feet fully inside the frame in every third, with a small even margin above the
   head and below the shoes.
-- If the product or a garment is white or near-white, shade it a few steps darker than the
+- If a product or a garment is white or near-white, shade it a few steps darker than the
   background and keep a soft contact shadow at its edges so the silhouette stays readable
   against the white.
 - Exactly three figures. No fourth view, no close-up inset, no collage tile, no duplicate

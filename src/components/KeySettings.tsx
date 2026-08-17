@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
-import type { Provider } from "@/lib/types";
+import type { KeySettings as KeyValues, Provider } from "@/lib/types";
 
 const PROVIDERS: Array<{
   key: Provider;
@@ -29,7 +29,36 @@ const PROVIDERS: Array<{
 
 export function KeySettings() {
   const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
   const { keys, setKeys, keysHydrated, hydrateKeys } = useStore();
+
+  /**
+   * 패널을 여는 동안은 입력을 draft 에만 담는다. 한 글자마다 저장되면
+   * 사용자가 "저장했는지" 알 수 없고 되돌릴 수도 없다.
+   */
+  const [draft, setDraft] = useState<KeyValues>(keys);
+
+  const openPanel = () => {
+    setDraft(keys);
+    setSaved(false);
+    setOpen(true);
+  };
+  const close = () => setOpen(false);
+  const save = () => {
+    setKeys(draft);
+    setSaved(true);
+    window.setTimeout(() => setSaved(false), 1600);
+  };
+  const clear = () => {
+    const empty: KeyValues = { ...draft, geminiKey: "", openaiKey: "" };
+    setDraft(empty);
+    setKeys(empty); // 지우기는 되돌릴 것이 없으므로 즉시 반영한다
+  };
+
+  const dirty =
+    draft.provider !== keys.provider ||
+    draft.geminiKey !== keys.geminiKey ||
+    draft.openaiKey !== keys.openaiKey;
 
   // 저장된 키는 마운트 후에 읽는다. 첫 렌더에서 읽으면 서버 렌더 결과와
   // 라벨이 달라져 hydration mismatch 가 난다.
@@ -45,7 +74,7 @@ export function KeySettings() {
     <div className="relative">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? close() : openPanel())}
         className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
           open ? "border-ink bg-ink text-linen" : "border-line bg-white text-ink-soft hover:bg-linen"
         }`}
@@ -59,7 +88,7 @@ export function KeySettings() {
           <button
             type="button"
             aria-label="닫기"
-            onClick={() => setOpen(false)}
+            onClick={close}
             className="fixed inset-0 z-10 cursor-default"
           />
           <div className="absolute right-0 z-20 mt-2 w-[400px] rounded-2xl border border-line bg-white p-5 shadow-xl">
@@ -74,9 +103,9 @@ export function KeySettings() {
                 <button
                   key={p.key}
                   type="button"
-                  onClick={() => setKeys({ provider: p.key })}
+                  onClick={() => setDraft((d) => ({ ...d, provider: p.key }))}
                   className={`flex-1 rounded-full px-3 py-2 text-xs font-medium transition ${
-                    keys.provider === p.key ? "bg-ink text-linen" : "text-ink-soft hover:bg-white"
+                    draft.provider === p.key ? "bg-ink text-linen" : "text-ink-soft hover:bg-white"
                   }`}
                 >
                   {p.label}
@@ -84,7 +113,7 @@ export function KeySettings() {
               ))}
             </div>
 
-            {PROVIDERS.filter((p) => p.key === keys.provider).map((p) => (
+            {PROVIDERS.filter((p) => p.key === draft.provider).map((p) => (
               <div key={p.key} className="mt-4">
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-medium text-ink-soft">
@@ -95,14 +124,17 @@ export function KeySettings() {
                     autoComplete="off"
                     spellCheck={false}
                     placeholder={p.placeholder}
-                    value={p.key === "openai" ? keys.openaiKey : keys.geminiKey}
+                    value={p.key === "openai" ? draft.openaiKey : draft.geminiKey}
                     onChange={(e) =>
-                      setKeys(
+                      setDraft((d) =>
                         p.key === "openai"
-                          ? { openaiKey: e.target.value }
-                          : { geminiKey: e.target.value },
+                          ? { ...d, openaiKey: e.target.value }
+                          : { ...d, geminiKey: e.target.value },
                       )
                     }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") save();
+                    }}
                     className="w-full rounded-lg border border-line bg-linen px-3 py-2 font-mono text-xs outline-none focus:border-accent"
                   />
                 </label>
@@ -118,7 +150,7 @@ export function KeySettings() {
                   </a>
                 </div>
 
-                {p.key === "openai" && !keys.openaiKey.trim() && (
+                {p.key === "openai" && !draft.openaiKey.trim() && (
                   <p className="mt-3 rounded-lg bg-[#fdf4e8] px-3 py-2 text-[11px] leading-relaxed text-[#8a6534]">
                     OpenAI 는 내장 키가 없습니다. 본인 키를 입력해야 동작합니다.
                   </p>
@@ -126,19 +158,38 @@ export function KeySettings() {
               </div>
             ))}
 
-            <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
+            <div className="mt-4 border-t border-line pt-3">
               <p className="text-[11px] leading-relaxed text-ink-faint">
-                키는 이 브라우저 탭에만 보관되고
-                <br />
-                서버에 저장되지 않습니다.
+                키는 이 브라우저 탭에만 보관되고 서버에 저장되지 않습니다.
+                {dirty && (
+                  <span className="ml-1 font-medium text-accent">저장하지 않은 변경이 있습니다.</span>
+                )}
               </p>
-              <button
-                type="button"
-                onClick={() => setKeys({ geminiKey: "", openaiKey: "" })}
-                className="shrink-0 rounded-lg border border-line px-3 py-1.5 text-[11px] text-ink-soft hover:bg-linen"
-              >
-                키 지우기
-              </button>
+
+              <div className="mt-2.5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={clear}
+                  className="rounded-lg border border-line px-3 py-2 text-[11px] text-ink-soft hover:bg-linen"
+                >
+                  키 지우기
+                </button>
+                <button
+                  type="button"
+                  onClick={close}
+                  className="rounded-lg border border-line px-3 py-2 text-[11px] text-ink-soft hover:bg-linen"
+                >
+                  닫기
+                </button>
+                <button
+                  type="button"
+                  onClick={save}
+                  disabled={!dirty}
+                  className="flex-1 rounded-lg bg-ink px-3 py-2 text-[11px] font-semibold text-linen transition hover:bg-[#2c261e] disabled:cursor-not-allowed disabled:bg-[#cdc5b8]"
+                >
+                  {saved ? "✓ 저장됨" : "저장"}
+                </button>
+              </div>
             </div>
           </div>
         </>

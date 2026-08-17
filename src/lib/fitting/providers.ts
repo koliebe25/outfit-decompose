@@ -86,28 +86,34 @@ export interface TryOnOptions {
   quality: QualityKey;
   /** 소비자 전신 사진 (data URL) */
   personImage: string;
-  /** 제품 디스플레이컷 (data URL) */
-  productImage: string;
+  /** 제품 디스플레이컷들 (data URL). 프롬프트의 PRODUCT 1..N 순서와 같아야 한다. */
+  productImages: string[];
 }
 
 export async function generateTryOn(
   creds: Credentials,
-  { prompt, quality, personImage, productImage }: TryOnOptions,
+  { prompt, quality, personImage, productImages }: TryOnOptions,
 ): Promise<string> {
   const key = resolveKey(creds);
   const person = splitDataUrl(personImage);
-  const product = splitDataUrl(productImage);
+  const products = productImages.map(splitDataUrl);
 
   if (creds.provider === "openai") {
     const client = new OpenAI({ apiKey: key });
     const files = await Promise.all([
       toFile(Buffer.from(person.base64, "base64"), "person.jpg", { type: person.mimeType }),
-      toFile(Buffer.from(product.base64, "base64"), "product.jpg", { type: product.mimeType }),
+      ...products.map((product, index) =>
+        toFile(Buffer.from(product.base64, "base64"), `product-${index + 1}.jpg`, {
+          type: product.mimeType,
+        }),
+      ),
     ]);
     const response = await withModelFallback(MODEL_CANDIDATES.openai.image, (model) =>
       client.images.edit({
         model,
-        image: files, // 첫 장이 사람, 둘째 장이 제품 — 프롬프트의 REFERENCE 1/2 와 같은 순서
+        // 첫 장이 사람, 그 뒤가 제품 — 프롬프트의 REFERENCE 번호와 같은 순서.
+        // GPT 이미지 모델은 참조 이미지를 16장까지 받는다.
+        image: files,
         prompt,
         size: OPENAI_SHEET_SIZE,
         quality: quality === "pro" ? "high" : "medium",
@@ -136,8 +142,13 @@ export async function generateTryOn(
         // 순서만으로 두면 모델이 제품 사진의 모델을 주인공으로 삼는 일이 생긴다.
         { type: "text", text: "REFERENCE 1 — THE PERSON (keep this face and this body):" },
         { type: "image", mime_type: person.mimeType, data: person.base64 },
-        { type: "text", text: "REFERENCE 2 — THE PRODUCT (reproduce this item exactly):" },
-        { type: "image", mime_type: product.mimeType, data: product.base64 },
+        ...products.flatMap((product, index) => [
+          {
+            type: "text" as const,
+            text: `REFERENCE ${index + 2} — PRODUCT ${index + 1} (reproduce this item exactly):`,
+          },
+          { type: "image" as const, mime_type: product.mimeType, data: product.base64 },
+        ]),
       ],
       response_format: {
         type: "image",

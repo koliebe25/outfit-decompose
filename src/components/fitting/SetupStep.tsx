@@ -21,8 +21,10 @@ export function SetupStep() {
     addUserProduct,
     removeUserProduct,
     removeSaved,
-    selectedId,
-    select,
+    selectedIds,
+    toggle,
+    selectAll,
+    clearSelection,
     analyze,
     analyzing,
     error,
@@ -53,10 +55,14 @@ export function SetupStep() {
     }
   };
 
-  const selected = catalog.find((p) => p.id === selectedId);
-  const ready = Boolean(personImage && selected);
+  const chosen = selectedIds
+    .map((id) => catalog.find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+  const ready = Boolean(personImage) && chosen.length > 0;
   // 보관함 제품은 분석이 끝난 채로 들어오므로 분석을 다시 부르지 않는다.
-  const alreadyAnalyzed = Boolean(selected?.info);
+  const toAnalyze = chosen.filter((p) => !p.info).length;
+  const analysisCost = productAnalysisCostUsd(keys.provider) * toAnalyze;
+  const allSelected = catalog.length > 0 && selectedIds.length === catalog.length;
 
   return (
     <div className="mx-auto w-full max-w-5xl py-8">
@@ -86,7 +92,11 @@ export function SetupStep() {
             }`}
           >
             {personImage ? (
-              <img src={personImage} alt="업로드한 전신 사진" className="h-full w-full object-cover" />
+              <img
+                src={personImage}
+                alt="업로드한 전신 사진"
+                className="h-full w-full object-cover"
+              />
             ) : (
               <div className="px-8 text-center">
                 <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-linen-deep text-2xl">
@@ -119,19 +129,44 @@ export function SetupStep() {
           <p className="mt-3 rounded-xl bg-[#fdf4e8] px-3 py-2.5 text-[11px] leading-relaxed text-[#8a6534]">
             얼굴이 그대로 살아나는 이미지가 만들어집니다.
             <br />
-            <strong className="font-semibold">본인 사진</strong>, 또는 동의를 받은 사진만 올려 주세요.
+            <strong className="font-semibold">본인 사진</strong>, 또는 동의를 받은 사진만 올려
+            주세요.
           </p>
         </section>
 
         {/* 2. 제품 고르기 */}
         <section>
-          <div className="flex items-baseline justify-between">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-display text-2xl text-ink">2. 입어볼 제품</h2>
-            <span className="text-xs text-ink-faint">한 번에 1개</span>
+            <span className="text-xs text-ink-faint">
+              {selectedIds.length > 0 ? `${selectedIds.length}개 선택됨` : "원하는 만큼 고르세요"}
+            </span>
           </div>
           <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
-            디스플레이 제품샷을 고르세요. 없으면 직접 올려 카탈로그에 추가할 수 있습니다.
+            여러 개를 고르면 한 벌로 함께 입혀 봅니다. 없으면 직접 올려 카탈로그에 추가할 수
+            있습니다.
           </p>
+
+          {catalog.length > 0 && (
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={allSelected ? clearSelection : selectAll}
+                className="rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-medium text-ink-soft transition hover:bg-linen"
+              >
+                {allSelected ? "전체 해제" : `전체 선택 (${catalog.length})`}
+              </button>
+              {selectedIds.length > 0 && !allSelected && (
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  className="rounded-full border border-line bg-white px-3.5 py-1.5 text-xs text-ink-soft transition hover:bg-linen"
+                >
+                  선택 해제
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <button
@@ -144,12 +179,14 @@ export function SetupStep() {
             </button>
 
             {catalog.map((product) => {
-              const active = product.id === selectedId;
+              const order = selectedIds.indexOf(product.id);
+              const active = order >= 0;
               return (
                 <div key={product.id} className="relative">
                   <button
                     type="button"
-                    onClick={() => select(product.id)}
+                    aria-pressed={active}
+                    onClick={() => toggle(product.id)}
                     className={`item-card flex aspect-square w-full flex-col overflow-hidden transition ${
                       active ? "ring-2 ring-ink" : "hover:opacity-90"
                     }`}
@@ -157,12 +194,23 @@ export function SetupStep() {
                     <img
                       src={product.image}
                       alt={product.name}
-                      className="min-h-0 flex-1 w-full object-contain p-2"
+                      className="min-h-0 w-full flex-1 object-contain p-2"
                     />
                     <span className="block truncate px-2.5 pb-2 text-left text-[11px] text-ink-soft">
                       {product.name}
                     </span>
                   </button>
+
+                  {/* 선택 순서 = 착용 우선순위. 같은 자리를 다투면 앞 번호가 이긴다. */}
+                  <span
+                    className={`pointer-events-none absolute bottom-9 right-1.5 flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold transition ${
+                      active
+                        ? "bg-ink text-linen"
+                        : "border border-line bg-white/90 text-transparent"
+                    }`}
+                  >
+                    {active ? order + 1 : "0"}
+                  </span>
 
                   {product.source === "saved" && (
                     <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-full bg-ink/85 px-2 py-0.5 text-[10px] font-medium text-linen">
@@ -193,17 +241,18 @@ export function SetupStep() {
             <p className="mt-3 text-xs leading-relaxed text-ink-faint">
               기본 제품이 없습니다. 제품 사진을 올리거나,{" "}
               <code className="rounded bg-linen-deep px-1 py-0.5">public/products</code> 폴더에
-              이미지를 넣어두면 여기에 자동으로 나타납니다. Outfit Decompose 에서 분해한
-              제품컷을 보관함에 넣어도 여기에 뜹니다.
+              이미지를 넣어두면 여기에 자동으로 나타납니다. Outfit Decompose 에서 분해한 제품컷을
+              보관함에 넣어도 여기에 뜹니다.
             </p>
           ) : (
             <p className="mt-3 text-xs leading-relaxed text-ink-faint">
+              칸의 숫자는 <strong className="font-semibold">착용 순서</strong>입니다. 상의끼리처럼
+              같은 자리를 다투면 앞 번호가 입혀집니다.
+              <span className="mx-1.5 opacity-50">·</span>
               <span className="rounded-full bg-ink/85 px-2 py-0.5 text-[10px] font-medium text-linen">
                 분석 완료
               </span>{" "}
-              표시는 Outfit Decompose 에서 분해해 보관한 제품입니다. 색·소재·핏이 이미 분석되어
-              있어 <strong className="font-semibold">분석 비용 없이</strong> 바로 입어볼 수
-              있습니다.
+              표시는 Outfit Decompose 에서 분해해 보관한 제품이라 분석 비용이 들지 않습니다.
             </p>
           )}
 
@@ -231,19 +280,22 @@ export function SetupStep() {
           className="w-full max-w-sm rounded-full bg-ink px-6 py-4 text-sm font-semibold text-linen transition hover:bg-[#2c261e] disabled:cursor-not-allowed disabled:bg-[#cdc5b8]"
         >
           {analyzing
-            ? "제품 분석 중…"
-            : alreadyAnalyzed
-              ? "저장된 정보로 바로 다음으로"
-              : "제품 분석하고 다음으로"}
+            ? `제품 분석 중… (${toAnalyze}개)`
+            : toAnalyze === 0 && chosen.length > 0
+              ? `저장된 정보로 바로 다음으로 (${chosen.length}개)`
+              : `제품 ${chosen.length}개 분석하고 다음으로`}
         </button>
         <p className="mt-3 text-xs text-ink-faint">
-          {alreadyAnalyzed ? (
+          {toAnalyze === 0 ? (
             <>분석이 끝난 제품이라 이 단계는 무료입니다</>
           ) : (
-            <>분석 예상 비용 약 {formatKrw(productAnalysisCostUsd(keys.provider))}</>
+            <>
+              분석 예상 비용 약 {formatKrw(analysisCost)} ({toAnalyze}개 × {""}
+              {formatKrw(productAnalysisCostUsd(keys.provider))})
+            </>
           )}
           <span className="mx-1.5 opacity-50">·</span>
-          이미지 생성 비용은 다음 단계에서 확인합니다
+          이미지는 몇 개를 고르든 한 장이라 생성 비용은 같습니다
         </p>
       </div>
     </div>
