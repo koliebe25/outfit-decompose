@@ -57,6 +57,12 @@ export default function Home() {
         </nav>
 
         <div className="ml-auto flex items-center gap-3">
+          <a
+            href="/fitting"
+            className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink-soft transition hover:bg-linen"
+          >
+            Fitting Room ↗
+          </a>
           <KeySettings />
           <span className="text-xs text-ink-faint">화질</span>
           <div className="flex rounded-full bg-white p-1">
