@@ -61,6 +61,27 @@ function splitDataUrl(dataUrl: string) {
   return { mimeType: match[1], base64: match[2] };
 }
 
+/**
+ * OpenAI 의 json_schema 는 모든 object 노드에 additionalProperties: false 를 요구하고,
+ * 모든 속성이 required 에 들어 있어야 한다. Gemini 는 additionalProperties 를 거부하므로
+ * 공유 스키마는 그대로 두고 OpenAI 로 보낼 때만 변환한다.
+ */
+function toOpenAiSchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(toOpenAiSchema);
+  if (!node || typeof node !== "object") return node;
+
+  const src = node as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(src)) out[key] = toOpenAiSchema(value);
+
+  if (src.type === "object" && src.properties && typeof src.properties === "object") {
+    out.additionalProperties = false;
+    // 나중에 속성을 추가해도 required 누락으로 깨지지 않게 항상 전체 키로 채운다.
+    out.required = Object.keys(src.properties as Record<string, unknown>);
+  }
+  return out;
+}
+
 export async function analyzeOutfit(creds: Credentials, image: string): Promise<string> {
   const key = resolveKey(creds);
 
@@ -81,7 +102,9 @@ export async function analyzeOutfit(creds: Credentials, image: string): Promise<
         format: {
           type: "json_schema",
           name: "outfit_breakdown",
-          schema: ANALYSIS_SCHEMA as unknown as Record<string, unknown>,
+          schema: toOpenAiSchema(ANALYSIS_SCHEMA) as Record<string, unknown>,
+          // 위 변환이 strict 요구사항을 채우므로 명시해 동작을 고정한다.
+          strict: true,
         },
       },
     });
